@@ -616,9 +616,10 @@ h2 {
 }
 
 @media (max-width: 600px) {
-  /* Narrower than the other systems, so moons on the outer orbit stay on screen. */
-  .solar-system.groups { width: 80vw; }
-  :deep(.planet-container:has(.moons)) { --moon-distance: calc(var(--mobile-size) * 0.95); }
+  /* Orbits scale with both sides, so keep the system about as tall as it is wide or they
+     stretch into ovals. Moons sit closer in so a group on the outer orbit stays on screen. */
+  .solar-system.groups { width: 100vw; height: min(110vw, calc(100svh - 284px)); }
+  :deep(.planet-container:has(.moons)) { --moon-distance: calc(var(--mobile-size) * 0.8); }
   .moon-body { width: 24px; height: 24px; }
 
   .mission-log,
