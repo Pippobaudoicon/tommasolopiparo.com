@@ -1,7 +1,7 @@
 <template>
-  <div class="portfolio" :style="{ '--origin': origin }">
+  <div class="portfolio" :class="{ gaming: siteAway }" :style="{ '--origin': origin }">
     <CustomCursor v-if="!isMobile" />
-    <StarBackground :warp="warping" />
+    <StarBackground :warp="warping || (game && (gamePhase === 'intro' || gamePhase === 'dying'))" />
     <NavigationPlanet v-if="!isMobile" />
     <Transition :name="direction" mode="out-in" @before-leave="warping = true" @after-enter="arrive">
       <main v-if="view === 'home'" key="home" class="content" aria-label="Tommaso Lo Piparo's portfolio">
@@ -25,11 +25,13 @@
       </main>
     </Transition>
     <SkillsTicker />
+    <TriggerAsteroid v-if="view === 'home' && !game" @start="game = true" />
+    <DebrisDodger v-if="game" @phase="phase => (gamePhase = phase)" @close="closeGame" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from "vue";
 import { isMobile as useMobile } from "./composables/useMobile.ts";
 import StarBackground from "./components/StarBackground.vue";
 import SolarSystem, { type Planet } from "./components/SolarSystem.vue";
@@ -40,6 +42,11 @@ import Typing from "./components/Typing.vue";
 import NavigationPlanet from "./components/NavigationPlanet.vue";
 import Rocket from "./components/Rocket.vue";
 import CustomCursor from "./components/CustomCursor.vue";
+import TriggerAsteroid from "./components/TriggerAsteroid.vue";
+import type { Phase } from "./components/DebrisDodger.vue";
+
+// The minigame is only downloaded once someone starts it.
+const DebrisDodger = defineAsyncComponent(() => import("./components/DebrisDodger.vue"));
 
 const { isMobile } = useMobile();
 
@@ -110,7 +117,21 @@ function arrive() {
   if (view.value !== "home") title.value?.focus({ preventScroll: true });
 }
 
-const onPopState = () => (view.value = viewFromHash());
+// Debris dodger: started by the asteroid, or straight away with #play.
+const game = ref(location.hash === "#play");
+const gamePhase = ref<Phase>("over");
+const siteAway = computed(() => game.value && gamePhase.value !== "over");
+
+function closeGame() {
+  game.value = false;
+  gamePhase.value = "over";
+  if (location.hash === "#play") history.replaceState(null, "", location.pathname + location.search);
+}
+
+const onPopState = () => {
+  view.value = viewFromHash();
+  if (location.hash === "#play") game.value = true;
+};
 onMounted(() => window.addEventListener("popstate", onPopState));
 onUnmounted(() => window.removeEventListener("popstate", onPopState));
 </script>
@@ -140,6 +161,16 @@ onUnmounted(() => window.removeEventListener("popstate", onPopState));
   align-items: center;
   gap: 8px;
 }
+
+/* Debris dodger: everything but the sun fades away while the game runs, and comes back after. */
+.content > *, .ticker, .portfolio > .planet-container, .content :deep(.orbit-paths), .content :deep(.solar-system > .planet-container), .content :deep(.core) {
+  transition: opacity 900ms ease;
+}
+.gaming .content > :not(.solar-system), .gaming .ticker, .gaming > .planet-container, .gaming .content :deep(.orbit-paths), .gaming .content :deep(.solar-system > .planet-container) {
+  opacity: 0;
+  pointer-events: none;
+}
+.gaming .content :deep(.core) { opacity: 0.55; }
 
 /* Jumping between systems: fly into what you clicked, the new system grows out of it. */
 .warp-in-leave-active, .warp-out-leave-active { transition: transform 600ms cubic-bezier(0.6, 0, 0.9, 0.4), opacity 600ms ease-in, filter 600ms; }
