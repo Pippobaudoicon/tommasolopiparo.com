@@ -10,12 +10,14 @@ const emit = defineEmits<{ phase: [phase: Phase]; close: [] }>();
 // Tuning knobs, all in px and seconds.
 const INTRO = 1.5;
 const SHIP_RADIUS = 10;
-const KEY_THRUST = 650;
-const POINTER_PULL = 5; // acceleration per px of distance to the pointer…
-const POINTER_MAX = 900; // …up to this
-const DAMPING_KEYS = 0.6; // per second: barely any, it's space
-const DAMPING_POINTER = 2.2; // a bit more, so the ship settles near the pointer
-const MAX_SPEED = 600;
+const KEY_THRUST = 910;
+const POINTER_PULL = 7; // acceleration per px of distance to the pointer…
+const POINTER_MAX = 1260; // …up to this
+const DAMPING_KEYS = 0.35; // per second: barely any, it's space
+const DAMPING_POINTER = 1.7; // a bit more, so the ship settles near the pointer after a small overshoot
+const MAX_SPEED = 840;
+const EXHAUST_RATE = 90; // flame particles per second at full thrust
+const EXHAUST_LIFE = 0.9; // seconds, at most
 const SUN_PULL = 2e6; // debris acceleration = SUN_PULL / distance²
 const STAR_BONUS = 10;
 const BEST_KEY = "debris-dodger-best";
@@ -43,7 +45,7 @@ type Debris = {
   word?: { name: string; logo: HTMLImageElement; halfWidth: number; halfHeight: number };
   rock?: { radius: number; outline: Path2D };
 };
-type Particle = { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number };
+type Particle = { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; glow?: boolean };
 
 const logos = new Map(skills.map(skill => {
   const image = new Image();
@@ -57,6 +59,19 @@ const shipPaths = {
   fin: new Path2D("M7.6 15.5 3.5 20.5v4l4.1-3M16.4 15.5l4.1 5v4l-4.1-3"),
   body: new Path2D("M12 1c3.7 2.7 5 6.9 5 11.4V23.5H7V12.4C7 7.9 8.3 3.7 12 1Z"),
 };
+// A soft flame-coloured dot, drawn once and stamped for every exhaust particle.
+const glowSprite = document.createElement("canvas");
+glowSprite.width = glowSprite.height = 32;
+{
+  const sprite = glowSprite.getContext("2d")!;
+  const gradient = sprite.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gradient.addColorStop(0, "rgba(255, 236, 214, 1)");
+  gradient.addColorStop(0.25, "rgba(240, 179, 122, 0.9)");
+  gradient.addColorStop(1, "rgba(240, 179, 122, 0)");
+  sprite.fillStyle = gradient;
+  sprite.fillRect(0, 0, 32, 32);
+}
+
 const FONT = '500 13px "Avenir Next", Avenir, "Segoe UI", sans-serif';
 
 let ctx: CanvasRenderingContext2D | null = null;
@@ -65,7 +80,8 @@ let height = window.innerHeight;
 let frame = 0;
 let previousTime = 0;
 
-const ship = { x: 0, y: 0, vx: 0, vy: 0, angle: 0, thrusting: false };
+const ship = { x: 0, y: 0, vx: 0, vy: 0, angle: 0, thrusting: false, thrust: 0 }; // thrust: 0-1
+let exhaustDue = 0;
 const launch = { x: 0, y: 0, angle: Math.PI / 4 };
 const sun = { x: 0, y: 0 };
 let debris: Debris[] = [];
@@ -95,7 +111,7 @@ const speedScale = () => Math.min(1, Math.max(0.6, Math.min(width, height) / 800
 function start() {
   const rocket = center(document.querySelector(".rocket"));
   Object.assign(launch, rocket ?? { x: width / 2, y: height + 40 }, { angle: Math.PI / 4 });
-  Object.assign(ship, { x: launch.x, y: launch.y, vx: 0, vy: 0, angle: launch.angle, thrusting: false });
+  Object.assign(ship, { x: launch.x, y: launch.y, vx: 0, vy: 0, angle: launch.angle, thrusting: false, thrust: 0 });
   Object.assign(sun, center(document.querySelector(".core")) ?? { x: width / 2, y: height / 2 });
   debris = [];
   particles = [];
@@ -194,6 +210,7 @@ function update(delta: number) {
     ship.y = launch.y + (height / 2 - launch.y) * ease;
     ship.angle = launch.angle * (1 - ease);
     ship.thrusting = true;
+    ship.thrust = 0.6;
     if (t === 1) { phase.value = "play"; clock = 0; }
   } else if (phase.value === "play") {
     steer(delta);
@@ -252,12 +269,21 @@ function update(delta: number) {
   }
   debris = debris.filter(item => !item.entered || (item.x > -150 && item.x < width + 150 && item.y > -150 && item.y < height + 150));
 
-  if (ship.thrusting && phase.value !== "dying" && particles.length < 150) {
-    // A puff out of the back of the ship.
-    const backX = ship.x - Math.sin(ship.angle) * 16;
-    const backY = ship.y + Math.cos(ship.angle) * 16;
-    particles.push({ x: backX, y: backY, vx: -Math.sin(ship.angle) * 60 + (Math.random() - 0.5) * 30, vy: Math.cos(ship.angle) * 60 + (Math.random() - 0.5) * 30, life: 0.5, max: 0.5, color: "#d3efe3", size: 1.5 });
-  }
+  if (ship.thrusting && phase.value !== "dying") {
+    // Glowing flame puffs out of the back of the ship: more, bigger and longer-lived the harder it thrusts.
+    exhaustDue += EXHAUST_RATE * ship.thrust * delta;
+    const backX = -Math.sin(ship.angle);
+    const backY = Math.cos(ship.angle);
+    for (; exhaustDue >= 1 && particles.length < 300; exhaustDue--) {
+      const speed = 70 + 120 * ship.thrust * Math.random();
+      const life = EXHAUST_LIFE * (0.5 + 0.5 * Math.random()) * (0.6 + 0.4 * ship.thrust);
+      particles.push({
+        x: ship.x + backX * 17 + (Math.random() - 0.5) * 4, y: ship.y + backY * 17 + (Math.random() - 0.5) * 4,
+        vx: ship.vx * 0.25 + backX * speed + (Math.random() - 0.5) * 40, vy: ship.vy * 0.25 + backY * speed + (Math.random() - 0.5) * 40,
+        life, max: life, color: "#f0b37a", size: 2.5 + 3.5 * ship.thrust * Math.random(), glow: true,
+      });
+    }
+  } else exhaustDue = 0;
   for (const particle of particles) {
     particle.x += particle.vx * delta;
     particle.y += particle.vy * delta;
@@ -287,6 +313,7 @@ function steer(delta: number) {
     }
   }
 
+  ship.thrust = Math.min(1, Math.hypot(ax, ay) / Math.max(KEY_THRUST, POINTER_MAX));
   ship.thrusting = Math.hypot(ax, ay) > 120;
   if (ship.thrusting) {
     // Turn the nose towards the thrust, the short way round.
@@ -368,9 +395,18 @@ function draw() {
 
   ctx.globalAlpha = 1;
   for (const particle of particles) {
-    ctx.globalAlpha = particle.life / particle.max;
-    ctx.fillStyle = particle.color;
-    ctx.fillRect(particle.x - particle.size / 2, particle.y - particle.size / 2, particle.size, particle.size);
+    const left = particle.life / particle.max;
+    ctx.globalAlpha = left;
+    if (particle.glow) {
+      // Additive, so overlapping puffs burn brighter; the glow is four times the core size.
+      const radius = particle.size * 2 * (0.5 + 0.5 * left);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.drawImage(glowSprite, particle.x - radius, particle.y - radius, radius * 2, radius * 2);
+      ctx.globalCompositeOperation = "source-over";
+    } else {
+      ctx.fillStyle = particle.color;
+      ctx.fillRect(particle.x - particle.size / 2, particle.y - particle.size / 2, particle.size, particle.size);
+    }
   }
   ctx.globalAlpha = 1;
 
