@@ -9,10 +9,9 @@
     </div>
 </template>
 
-<script setup lang="ts">
-    import { computed } from "vue";
-
-    const skills = [
+<script lang="ts">
+    // Also the debris in the DebrisDodger minigame.
+    export const skills = [
     { name: "JavaScript", logo: "/logos/javascript.svg" },
     { name: "Python", logo: "/logos/python.svg" },
     { name: "TypeScript", logo: "/logos/typescript.svg" },
@@ -36,6 +35,10 @@
     { name: "Linux", logo: "/logos/linux.svg"},
     { name: "Nginx", logo: "/logos/nginx.svg"},
     ];
+</script>
+
+<script setup lang="ts">
+    import { computed } from "vue";
 
     // Repeat skills to ensure seamless scrolling
     const repeatedSkills = computed(() => [...skills, ...skills]);
