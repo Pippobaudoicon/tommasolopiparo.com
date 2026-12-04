@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from "vue";
 
-// Every 20-40 s a small rock drifts across the home page; catching it starts the minigame.
+// Every 10-20 s a small rock drifts across the home page; catching it starts the minigame.
 const emit = defineEmits<{ start: [] }>();
 const path = ref<Record<string, string> | null>(null);
 let timeout: ReturnType<typeof setTimeout>;
@@ -16,7 +16,7 @@ function schedule() {
       "--to-y": `${15 + Math.random() * 55}vh`,
       "--spin": `${(leftToRight ? 1 : -1) * (300 + Math.random() * 400)}deg`,
     };
-  }, 20000 + Math.random() * 20000);
+  }, 10000 + Math.random() * 10000);
 }
 
 function gone() {
