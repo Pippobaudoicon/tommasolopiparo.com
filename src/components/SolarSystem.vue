@@ -156,6 +156,8 @@ onUnmounted(() => cleanup());
           <slot name="surface" :planet="planet" />
           <img v-if="planet.logo" :src="'/logos/' + planet.logo" alt="" class="planet-icon" width="28" height="28" />
         </span>
+        <!-- The near half of the ring again, over the planet, so the ring goes around it. -->
+        <span class="planet-ring front" aria-hidden="true" />
         <span class="planet-label" aria-hidden="true">{{ planet.name }} <span v-if="planet.href">↗</span></span>
       </component>
       <!-- Outside the link, so a companion can hold its own buttons. -->
@@ -266,6 +268,7 @@ onUnmounted(() => cleanup());
 }
 
 .planet-container:nth-of-type(even) .planet-ring { transform: rotate(24deg); }
+.planet-ring.front { z-index: 2; clip-path: inset(50% -8px -8px -8px); }
 
 .planet-container.is-active .planet {
   scale: 1.1;

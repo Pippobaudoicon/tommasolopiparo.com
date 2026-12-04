@@ -7,6 +7,11 @@
         </div>
         <div class="ring ring-1"></div>
         <div class="ring ring-2"></div>
+        <!-- The near half of both rings again, over the planet, so they go around it. -->
+        <div class="rings-front" aria-hidden="true">
+          <div class="ring ring-1"></div>
+          <div class="ring ring-2"></div>
+        </div>
         <div class="text-container">
           <div class="planet-text">{{ orbitText }}</div>
         </div>
@@ -97,6 +102,18 @@ export default {
   border-width: 1px;
   transform: rotateX(75deg);
   transform-style: preserve-3d;
+}
+
+.rings-front {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  perspective: 800px;
+  clip-path: inset(50% 0 0 0);
+  pointer-events: none;
+  z-index: 3;
 }
 
 .ring-1 {
