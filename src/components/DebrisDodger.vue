@@ -20,6 +20,12 @@ const EXHAUST_RATE = 90; // flame particles per second at full thrust
 const EXHAUST_LIFE = 0.9; // seconds, at most
 const SUN_PULL = 2e6; // debris acceleration = SUN_PULL / distance²
 const STAR_BONUS = 10;
+// Points come from moving: POINTS_PER_SECOND at cruising speed or faster, down to
+// STILL_FACTOR of that when (nearly) still, smooth in between. Speeds shrink on small screens.
+const POINTS_PER_SECOND = 1;
+const STILL_FACTOR = 0.2;
+const STILL_SPEED = 30;
+const CRUISE_SPEED = 320;
 const BEST_KEY = "debris-dodger-best";
 
 const phase = ref<Phase>("intro");
@@ -89,6 +95,7 @@ let particles: Particle[] = [];
 let star: { x: number; y: number; life: number } | null = null;
 let clock = 0; // seconds in the current phase
 let survived = 0;
+let points = 0; // from moving; stars add to bonus
 let bonus = 0;
 let spawnIn = 0;
 let starIn = 0;
@@ -116,7 +123,7 @@ function start() {
   debris = [];
   particles = [];
   star = null;
-  clock = survived = bonus = flash = 0;
+  clock = survived = points = bonus = flash = 0;
   spawnIn = 1;
   starIn = 6 + Math.random() * 4;
   target = null;
@@ -216,7 +223,9 @@ function update(delta: number) {
     steer(delta);
     survived += delta;
     seconds.value = Math.floor(survived);
-    score.value = seconds.value + bonus;
+    const t = Math.min(1, Math.max(0, (Math.hypot(ship.vx, ship.vy) / speedScale() - STILL_SPEED) / (CRUISE_SPEED - STILL_SPEED)));
+    points += POINTS_PER_SECOND * (STILL_FACTOR + (1 - STILL_FACTOR) * t * t * (3 - 2 * t)) * delta;
+    score.value = Math.floor(points) + bonus;
 
     spawnIn -= delta;
     if (spawnIn <= 0 && debris.length < Math.min(36, 10 + survived / 4)) {
@@ -552,9 +561,8 @@ onUnmounted(() => {
     />
 
     <div v-if="phase === 'play' || phase === 'dying'" class="hud">
-      <span>Time <b>{{ seconds }} s</b></span>
-      <span>Score <b>{{ score }}</b></span>
-      <span>Best <b>{{ best }}</b></span>
+      <span><b>{{ seconds }}</b> s</span>
+      <span><b>{{ score }}</b> pts</span>
     </div>
     <p v-if="phase === 'intro' || (phase === 'play' && seconds < 3)" class="hint">
       {{ touch ? "Drag anywhere to fly · dodge the debris · grab the stars" : "Mouse or WASD / arrows to fly · dodge the debris · grab the stars · Esc to quit" }}
@@ -563,7 +571,7 @@ onUnmounted(() => {
 
     <div v-else class="panel" role="dialog" aria-label="Game over">
       <p class="eyebrow">Debris dodger</p>
-      <p class="result">You survived <b>{{ seconds }} s</b> · Score <b>{{ score }}</b> · Best <b>{{ best }}</b></p>
+      <p class="result">You survived <b>{{ seconds }} s</b> · <b>{{ score }}</b> points · Best <b>{{ best }}</b></p>
       <div class="actions">
         <button ref="againRef" type="button" @click="start">Play again</button>
         <button type="button" @click="emit('close')">Close</button>
@@ -596,14 +604,24 @@ canvas {
   color: #6f7c93;
 }
 
+/* Live counter, top-left, opposite the quit button. */
 .hud {
   position: absolute;
-  top: calc(26px + env(safe-area-inset-top, 0px));
-  left: 50%;
-  transform: translateX(-50%);
+  top: calc(18px + env(safe-area-inset-top, 0px));
+  left: calc(18px + env(safe-area-inset-left, 0px));
+  height: 34px;
   display: flex;
-  gap: 22px;
+  align-items: center;
+  gap: 14px;
+  padding: 0 14px;
+  border: 1px solid #a9c1e21f;
+  border-radius: 999px;
+  background: #080b11b0;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: none;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
 
@@ -635,7 +653,7 @@ canvas {
 .quit {
   position: absolute;
   top: calc(18px + env(safe-area-inset-top, 0px));
-  right: 18px;
+  right: calc(18px + env(safe-area-inset-right, 0px));
   width: 34px;
   height: 34px;
   font-size: 13px;
@@ -667,7 +685,7 @@ canvas {
 @keyframes appear { from { opacity: 0; transform: translate(-50%, -46%); } }
 
 @media (max-width: 600px) {
-  .hud { gap: 14px; font-size: 10px; letter-spacing: 0.08em; }
-  .quit { top: calc(12px + env(safe-area-inset-top, 0px)); right: 12px; }
+  .hud { top: calc(12px + env(safe-area-inset-top, 0px)); left: calc(12px + env(safe-area-inset-left, 0px)); gap: 12px; padding: 0 12px; }
+  .quit { top: calc(12px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); }
 }
 </style>
